@@ -30,6 +30,34 @@ export class ImageValidationError extends Error {
   }
 }
 
+export async function validateImageBuffer(buffer: Buffer): Promise<ValidatedImage> {
+  const detected = await fileTypeFromBuffer(buffer);
+  if (!detected || !ALLOWED_MIMES.has(detected.mime)) {
+    throw new ImageValidationError(
+      `File content does not match a supported image format (detected: ${detected?.mime ?? "unknown"}). ` +
+        `The extension alone is not trusted.`,
+      "MAGIC_BYTE_MISMATCH"
+    );
+  }
+
+  const estimatedBase64Bytes = Math.ceil(buffer.length / 3) * 4;
+  if (estimatedBase64Bytes > MAX_GROQ_BASE64_BYTES) {
+    throw new ImageValidationError(
+      `Image is too large to send to the vision model (${(buffer.length / 1024 / 1024).toFixed(1)}MB raw, ` +
+        `encodes to ~${(estimatedBase64Bytes / 1024 / 1024).toFixed(1)}MB base64; Groq's inline-image limit is 4MB base64). ` +
+        `Please resize/compress the image to under ~3MB and try again.`,
+      "IMAGE_TOO_LARGE_FOR_MODEL"
+    );
+  }
+
+  return {
+    buffer,
+    mimeType: detected.mime,
+    extension: detected.ext,
+    sizeBytes: buffer.length,
+  };
+}
+
 export async function validateAndReadImage(imagePath: string): Promise<ValidatedImage> {
   const absPath = resolve(process.cwd(), imagePath);
 
@@ -58,30 +86,5 @@ export async function validateAndReadImage(imagePath: string): Promise<Validated
   }
 
   const buffer = await readFile(absPath);
-
-  const detected = await fileTypeFromBuffer(buffer);
-  if (!detected || !ALLOWED_MIMES.has(detected.mime)) {
-    throw new ImageValidationError(
-      `File content does not match a supported image format (detected: ${detected?.mime ?? "unknown"}). ` +
-        `The extension alone is not trusted.`,
-      "MAGIC_BYTE_MISMATCH"
-    );
-  }
-
-  const estimatedBase64Bytes = Math.ceil(buffer.length / 3) * 4;
-  if (estimatedBase64Bytes > MAX_GROQ_BASE64_BYTES) {
-    throw new ImageValidationError(
-      `Image is too large to send to the vision model (${(buffer.length / 1024 / 1024).toFixed(1)}MB raw, ` +
-        `encodes to ~${(estimatedBase64Bytes / 1024 / 1024).toFixed(1)}MB base64; Groq's inline-image limit is 4MB base64). ` +
-        `Please resize/compress the image to under ~3MB and try again.`,
-      "IMAGE_TOO_LARGE_FOR_MODEL"
-    );
-  }
-
-  return {
-    buffer,
-    mimeType: detected.mime,
-    extension: detected.ext,
-    sizeBytes: buffer.length,
-  };
+  return validateImageBuffer(buffer);
 }
