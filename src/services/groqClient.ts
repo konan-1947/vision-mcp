@@ -1,7 +1,7 @@
 import Groq from "groq-sdk";
 import type { VisionCallOptions } from "../types.js";
 
-const VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const VISION_MODEL = "qwen/qwen3.6-27b";
 const DEFAULT_MAX_TOKENS = 1024;
 const REQUEST_TIMEOUT_MS = 45_000;
 
